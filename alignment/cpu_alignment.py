@@ -1,3 +1,4 @@
+
 def find_matches(
     reference_sequence: str,
     query_sequence: str,
@@ -9,6 +10,29 @@ def find_matches(
     Returns:
         List of (zero_based_position, mismatch_count).
     """
+    if not isinstance(reference_sequence, str):
+        raise TypeError("Reference sequence must be a string")
+
+    if not isinstance(query_sequence, str):
+        raise TypeError("Query sequence must be a string")
+
+    if not isinstance(max_mismatches, int) or isinstance(max_mismatches, bool):
+        raise TypeError("Maximum mismatches must be an integer")
+
+    if max_mismatches < 0:
+        raise ValueError("Maximum mismatches cannot be negative")
+
+    reference_sequence = reference_sequence.upper()
+    query_sequence = query_sequence.upper()
+
+    valid_bases = {"A", "T", "C", "G"}
+
+    if not set(reference_sequence).issubset(valid_bases):
+        raise ValueError("Reference sequence contains invalid DNA bases")
+
+    if not set(query_sequence).issubset(valid_bases):
+        raise ValueError("Query sequence contains invalid DNA bases")
+
     results = []
     query_length = len(query_sequence)
 
