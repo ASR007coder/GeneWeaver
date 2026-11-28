@@ -1,4 +1,6 @@
 
+import time
+
 import numpy as np
 from numba import cuda
 from numba.cuda.cudadrv.driver import CudaAPIError
@@ -76,17 +78,30 @@ def compare_dna_gpu(
     target_sequence,
     max_mismatches=0,
     return_flags=False,
-    workspace=None
+    workspace=None,
+    threads_per_block=128,
+    return_timings=False
 ):
     """
     Compare a target DNA sequence against every possible
     window in a genomic sequence using the GPU.
 
+    Parameters:
+        genome_sequence: Genomic DNA string.
+        target_sequence: Target DNA string.
+        max_mismatches: Maximum allowed mismatches.
+        return_flags: Return match flags when True.
+        workspace: Optional GPU target cache.
+        threads_per_block: CUDA threads per block.
+        return_timings: Include kernel and total timings.
+
     Returns:
         mismatch_counts
 
-    If return_flags=True:
+    Optional returns:
         (mismatch_counts, match_flags)
+        (mismatch_counts, timings)
+        (mismatch_counts, match_flags, timings)
     """
 
     # Validate mismatch threshold.
@@ -99,6 +114,18 @@ def compare_dna_gpu(
     if max_mismatches < 0:
         raise ValueError("max_mismatches cannot be negative")
 
+    # Validate CUDA block size.
+    if (
+        not isinstance(threads_per_block, int)
+        or isinstance(threads_per_block, bool)
+    ):
+        raise TypeError("threads_per_block must be an integer")
+
+    if threads_per_block <= 0:
+        raise ValueError("threads_per_block must be positive")
+
+    total_start = time.perf_counter()
+
     # Encode DNA sequences.
     genome = encode_dna(genome_sequence)
     target = encode_dna(target_sequence)
@@ -107,6 +134,19 @@ def compare_dna_gpu(
     if target.size > genome.size:
         empty_counts = np.empty(0, dtype=np.int32)
         empty_flags = np.empty(0, dtype=np.uint8)
+
+        if return_timings:
+            timings = {
+                "kernel_time_ms": 0.0,
+                "total_time_ms": (
+                    time.perf_counter() - total_start
+                ) * 1000
+            }
+
+            if return_flags:
+                return empty_counts, empty_flags, timings
+
+            return empty_counts, timings
 
         if return_flags:
             return empty_counts, empty_flags
@@ -129,7 +169,7 @@ def compare_dna_gpu(
         # Transfer genomic chunk to GPU.
         d_genome = cuda.to_device(genome)
 
-        # Reuse target allocation if workspace is supplied.
+        # Reuse target allocation when workspace is supplied.
         if workspace is not None:
             d_target = workspace.get_target(target)
         else:
@@ -147,14 +187,22 @@ def compare_dna_gpu(
         )
 
         # Configure CUDA execution.
-        threads_per_block = 128
-
         blocks_per_grid = (
             num_windows + threads_per_block - 1
         ) // threads_per_block
 
+        # Create CUDA events for kernel timing.
+        if return_timings:
+            kernel_start = cuda.event(timing=True)
+            kernel_end = cuda.event(timing=True)
+
+            kernel_start.record()
+
         # Execute CUDA kernel.
-        compare_dna_kernel[blocks_per_grid, threads_per_block](
+        compare_dna_kernel[
+            blocks_per_grid,
+            threads_per_block
+        ](
             d_genome,
             d_target,
             d_mismatch_counts,
@@ -162,9 +210,34 @@ def compare_dna_gpu(
             max_mismatches
         )
 
+        if return_timings:
+            kernel_end.record()
+            cuda.synchronize()
+
+            kernel_time_ms = cuda.event_elapsed_time(
+                kernel_start,
+                kernel_end
+            )
+
         # Copy results back to CPU.
         mismatch_counts = d_mismatch_counts.copy_to_host()
         match_flags = d_match_flags.copy_to_host()
+
+        # Calculate complete execution time.
+        if return_timings:
+            total_time_ms = (
+                time.perf_counter() - total_start
+            ) * 1000
+
+            timings = {
+                "kernel_time_ms": kernel_time_ms,
+                "total_time_ms": total_time_ms
+            }
+
+            if return_flags:
+                return mismatch_counts, match_flags, timings
+
+            return mismatch_counts, timings
 
         if return_flags:
             return mismatch_counts, match_flags
@@ -179,6 +252,7 @@ def compare_dna_gpu(
 
     finally:
         # Release temporary device-array references.
+        # Workspace retains its own cached target reference.
         d_genome = None
         d_mismatch_counts = None
         d_match_flags = None
@@ -195,7 +269,8 @@ def find_gpu_matches(
     max_mismatches=0,
     chromosome="chr1",
     start_position=0,
-    workspace=None
+    workspace=None,
+    threads_per_block=128
 ):
     """
     Return matching genomic windows with their
@@ -207,7 +282,8 @@ def find_gpu_matches(
         target_sequence=target_sequence,
         max_mismatches=max_mismatches,
         return_flags=True,
-        workspace=workspace
+        workspace=workspace,
+        threads_per_block=threads_per_block
     )
 
     results = []
@@ -235,7 +311,8 @@ def process_chunk_gpu(
     chunk,
     target_sequence,
     max_mismatches=0,
-    workspace=None
+    workspace=None,
+    threads_per_block=128
 ):
     """
     Process one genomic chunk using the GPU alignment engine.
@@ -247,9 +324,6 @@ def process_chunk_gpu(
         "sequence": "ATGCAGGC",
         "start_position": 1000
     }
-
-    This function can be submitted as an independent
-    task by a Dask scheduler.
     """
 
     # Validate chunk structure.
@@ -285,72 +359,13 @@ def process_chunk_gpu(
     if start_position < 0:
         raise ValueError("start_position cannot be negative")
 
-    # Process the chunk using the existing GPU engine.
+    # Process the chunk using the GPU engine.
     return find_gpu_matches(
         genome_sequence=sequence,
         target_sequence=target_sequence,
         max_mismatches=max_mismatches,
         chromosome=chromosome,
         start_position=start_position,
-        workspace=workspace
+        workspace=workspace,
+        threads_per_block=threads_per_block
     )
-
-
-# --------------------------------------------------
-# 6. Standalone Testing
-# --------------------------------------------------
-
-if __name__ == "__main__":
-
-    genome = "ATGCAGGC"
-    target = "ATGC"
-
-    workspace = GPUAlignmentWorkspace()
-
-    try:
-        # Test GPU mismatch calculation.
-        counts = compare_dna_gpu(
-            genome_sequence=genome,
-            target_sequence=target,
-            max_mismatches=1,
-            workspace=workspace
-        )
-
-        print("Mismatch Counts:", counts)
-
-        # Test GPU matching.
-        matches = find_gpu_matches(
-            genome_sequence=genome,
-            target_sequence=target,
-            max_mismatches=1,
-            chromosome="chr1",
-            start_position=100,
-            workspace=workspace
-        )
-
-        print("\nMatching Windows:")
-
-        for match in matches:
-            print(match)
-
-        # Test chunk processing.
-        chunk = {
-            "chromosome": "chr1",
-            "sequence": genome,
-            "start_position": 100
-        }
-
-        chunk_results = process_chunk_gpu(
-            chunk=chunk,
-            target_sequence=target,
-            max_mismatches=1,
-            workspace=workspace
-        )
-
-        print("\nChunk Processing Results:")
-
-        for result in chunk_results:
-            print(result)
-
-    finally:
-        workspace.close()
