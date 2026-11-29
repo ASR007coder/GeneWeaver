@@ -1,4 +1,5 @@
-﻿import csv
+﻿
+import csv
 from pathlib import Path
 from dataclasses import dataclass
 
@@ -48,9 +49,20 @@ def save_results_to_csv(
     output_file: str | Path
 ) -> None:
     output_path = Path(output_file)
+
+    for result in results:
+        if not isinstance(result, AlignmentResult):
+            raise TypeError("Results must contain AlignmentResult objects")
+
+        if result.genomic_position < 0:
+            raise ValueError("Genomic position cannot be negative")
+
+        if result.mismatch_count < 0:
+            raise ValueError("Mismatch count cannot be negative")
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with open(output_path, "w", newline="") as file:
+    with open(output_path, "w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
 
         writer.writerow([
