@@ -69,3 +69,11 @@ chunk_results = compare_dna(
 print("\nChunk results:")
 for result in chunk_results:
     print(result)
+def process_chunk_cpu(chunk, target_sequence, max_mismatches=0):
+    return compare_dna(
+        target=target_sequence,
+        genome=chunk["sequence"],
+        chromosome=chunk["chromosome"],
+        start_position=chunk["start_position"],
+        max_mismatches=max_mismatches
+    )
