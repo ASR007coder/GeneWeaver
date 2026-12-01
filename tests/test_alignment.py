@@ -25,6 +25,22 @@ class TestAlignmentValidation(unittest.TestCase):
         with self.assertRaises(TypeError):
             find_matches("ATCG", "ATC", 1.5)
 
+    def test_empty_query(self):
+        results = find_matches("ATCG", "")
+        self.assertEqual(results, [])
+
+    def test_query_longer_than_reference(self):
+        results = find_matches("AT", "ATCG")
+        self.assertEqual(results, [])
+
+    def test_match_at_final_position(self):
+        results = find_matches("AATCG", "TCG")
+        self.assertEqual(results, [(2, 0)])
+
+    def test_mismatch_limit(self):
+        results = find_matches("ATCA", "ATCG", 1)
+        self.assertEqual(results, [(0, 1)])
+
 
 if __name__ == "__main__":
     unittest.main()
