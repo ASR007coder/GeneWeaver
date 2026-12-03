@@ -25,6 +25,7 @@ def compare_dna_kernel(
     if idx < mismatch_counts.size:
         mismatches = 0
 
+        # Count ALL mismatches to preserve exact counts.
         for j in range(target.size):
             if genome[idx + j] != target[j]:
                 mismatches += 1
@@ -55,6 +56,12 @@ class GPUAlignmentWorkspace:
         self._target_device = None
 
     def get_target(self, target):
+        """
+        Return cached target allocation.
+
+        Upload a new target if the requested target
+        differs from the cached target.
+        """
         if (
             self._target_host is None
             or not np.array_equal(self._target_host, target)
@@ -65,8 +72,18 @@ class GPUAlignmentWorkspace:
         return self._target_device
 
     def close(self):
+        """
+        Release references to cached target data.
+        """
         self._target_device = None
         self._target_host = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+        return False
 
 
 # --------------------------------------------------
@@ -219,9 +236,15 @@ def compare_dna_gpu(
                 kernel_end
             )
 
-        # Copy results back to CPU.
+        # Copy mismatch counts back to CPU.
         mismatch_counts = d_mismatch_counts.copy_to_host()
-        match_flags = d_match_flags.copy_to_host()
+
+        # Copy flags only when the caller requests them.
+        # This avoids an unnecessary GPU-to-CPU transfer.
+        match_flags = None
+
+        if return_flags:
+            match_flags = d_match_flags.copy_to_host()
 
         # Calculate complete execution time.
         if return_timings:
