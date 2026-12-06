@@ -3,17 +3,23 @@ from src.parser import parse_fasta
 from src.cleaner import clean_sequence
 from src.chunker import chunk_sequence
 from src.off_target import find_off_targets
+from src.validator import validate_fasta_file
 
 def run_full_pipeline(fasta_file_path, guide_rna):
     print(f"🚀 Starting GeneWeaver Pipeline for guide: {guide_rna}")
+    
+    # 0. VALIDATE FILE
+    is_valid, msg = validate_fasta_file(fasta_file_path)
+    if not is_valid:
+        raise ValueError(f"Pipeline failed: {msg}")
+    print("✅ File validation passed.")
     
     # 1. Parse & Clean
     print("Step 1: Parsing FASTA file...")
     raw_data = parse_fasta(fasta_file_path)
     
-    # FIX: If parse_fasta returns a dictionary, extract the sequence string
+    # Extract the sequence string if parser returns a dictionary
     if isinstance(raw_data, dict):
-        # Get the first value from the dictionary (the DNA string)
         raw_sequence = list(raw_data.values())[0]
     else:
         raw_sequence = raw_data
@@ -31,6 +37,8 @@ def run_full_pipeline(fasta_file_path, guide_rna):
     print(f" -> Found {len(off_targets)} potential off-target sites.")
     
     print("✅ Pipeline Complete!")
+    
+    # THIS IS THE LINE THAT WAS MISSING OR NOT REACHED:
     return {"chunks": len(chunks), "off_targets": len(off_targets)}
 
 if __name__ == "__main__":
