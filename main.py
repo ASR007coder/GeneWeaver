@@ -13,8 +13,20 @@ def main():
         print("Error: DNA query sequence cannot be empty")
         return
 
+    mismatch_input = input("Enter maximum mismatches (default 1): ").strip()
+
+    try:
+        max_mismatches = int(mismatch_input) if mismatch_input else 1
+
+        if max_mismatches < 0:
+            print("Error: Maximum mismatches cannot be negative")
+            return
+
+    except ValueError:
+        print("Error: Maximum mismatches must be a whole number")
+        return
+
     output_csv = "results/alignment_results.csv"
-    max_mismatches = 1
 
     print(f"Input FASTA: {fasta_path}")
     print(f"Query DNA:   {query_dna} (max mismatches: {max_mismatches})")
