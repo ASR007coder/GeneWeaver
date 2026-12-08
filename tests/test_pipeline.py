@@ -3,7 +3,11 @@ import unittest
 import csv
 from pathlib import Path
 
-from integration.pipeline import run_alignment, run_fasta_pipeline
+from integration.pipeline import (
+    run_alignment,
+    run_fasta_pipeline,
+    summarize_results
+)
 
 
 class TestGeneWeaverPipeline(unittest.TestCase):
@@ -147,6 +151,24 @@ class TestGeneWeaverPipeline(unittest.TestCase):
         finally:
             test_fasta.unlink(missing_ok=True)
             test_csv.unlink(missing_ok=True)
+
+    def test_summarize_results(self):
+        results = run_alignment(
+            "chr1", "ATCGATGG", "ATCG", max_mismatches=1
+        )
+
+        summary = summarize_results(results)
+
+        self.assertEqual(summary["total_matches"], 2)
+        self.assertEqual(summary["perfect_matches"], 1)
+        self.assertEqual(summary["mismatched_matches"], 1)
+
+    def test_summarize_empty_results(self):
+        summary = summarize_results([])
+
+        self.assertEqual(summary["total_matches"], 0)
+        self.assertEqual(summary["perfect_matches"], 0)
+        self.assertEqual(summary["mismatched_matches"], 0)
 
 
 if __name__ == "__main__":

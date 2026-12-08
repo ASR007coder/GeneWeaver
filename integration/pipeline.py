@@ -101,3 +101,23 @@ def run_fasta_pipeline(
 
     save_results_to_csv(all_results, output_file)
     return all_results
+
+
+def summarize_results(results: list[AlignmentResult]) -> dict[str, int]:
+    total_matches = len(results)
+
+    perfect_matches = sum(
+        1 for result in results
+        if result.mismatch_count == 0
+    )
+
+    mismatched_matches = sum(
+        1 for result in results
+        if result.mismatch_count > 0
+    )
+
+    return {
+        "total_matches": total_matches,
+        "perfect_matches": perfect_matches,
+        "mismatched_matches": mismatched_matches
+    }
