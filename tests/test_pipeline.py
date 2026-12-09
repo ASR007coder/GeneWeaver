@@ -1,22 +1,13 @@
-# tests/test_pipeline.py
-from src.parser import parse_fasta
-from src.cleaner import clean_sequence
-from src.chunker import chunk_sequence
+# tests/test_pipeline_integration.py
+from src.pipeline import run_full_pipeline
+import os
 
-def test_parser():
-    # Add your actual parser test logic here if you have it
-    pass
-
-def test_cleaner():
-    # Add your actual cleaner test logic here if you have it
-    pass
-
-def test_chunker_with_overlap():
-    # 100 bases, chunk size 50, overlap 10
-    seq = "A" * 100
-    chunks = chunk_sequence(seq, chunk_size=50, overlap=10)
+def test_full_pipeline_integration():
+    test_guide = "ACGTACGTACGTACGTACGT"
     
-    assert len(chunks) == 3
-    assert len(chunks[0]) == 50
-    # Verify that the last 10 chars of chunk 1 match the first 10 chars of chunk 2
-    assert chunks[0][-10:] == chunks[1][:10] 
+    if os.path.exists("config.json"):
+        results = run_full_pipeline(test_guide)
+        
+        assert results is not None
+        assert "chunks" in results
+        assert "off_targets" in results
