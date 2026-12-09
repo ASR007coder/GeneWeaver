@@ -1,5 +1,4 @@
-﻿
-import unittest
+﻿import unittest
 import csv
 from pathlib import Path
 
