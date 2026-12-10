@@ -7,8 +7,9 @@ from src.validator import validate_fasta_file
 from src.logger import log
 from src.config import load_config
 from src.guide_validator import validate_guide_rna
+from src.slicer import slice_sequence  # Import the new slicer
 
-def run_full_pipeline(guide_rna):
+def run_full_pipeline(guide_rna, slice_limit=None):
     config = load_config()
     pipeline_cfg = config["pipeline"]
     
@@ -19,7 +20,7 @@ def run_full_pipeline(guide_rna):
 
     log.info(f"Starting pipeline for guide: {guide_rna}")
     
-    # 0. VALIDATE GUIDE RNA (New check)
+    # 0. VALIDATE GUIDE RNA
     is_guide_valid, guide_msg = validate_guide_rna(guide_rna)
     if not is_guide_valid:
         log.error(f"Pipeline aborted: {guide_msg}")
@@ -43,6 +44,11 @@ def run_full_pipeline(guide_rna):
 
     clean_seq = clean_sequence(raw_sequence)
     
+    # NEW: Slice the sequence if a limit is provided (useful for quick testing)
+    if slice_limit is not None:
+        log.info(f"Slicing sequence to first {slice_limit} bases...")
+        clean_seq = slice_sequence(clean_seq, 0, slice_limit)
+    
     # 3. Chunk
     log.info("Step 3: Chunking sequence...")
     chunks = chunk_sequence(clean_seq, chunk_size=chunk_size, overlap=overlap)
@@ -58,8 +64,10 @@ def run_full_pipeline(guide_rna):
 
 if __name__ == "__main__":
     test_guide = "ACGTACGTACGTACGTACGT" 
+    
+    # Try running it with a slice limit of 50,000 bases for a fast test
     try:
-        results = run_full_pipeline(test_guide)
+        results = run_full_pipeline(test_guide, slice_limit=50000)
         print(f"Final Result: {results}")
     except Exception as e:
         print(f"Error running pipeline: {e}")
