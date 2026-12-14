@@ -1,0 +1,11 @@
+{
+  "pipeline": {
+    "chunk_size": 10000,
+    "overlap": 20,
+    "max_mismatches": 3,
+    "fasta_file_path": "src/chr21.fasta"
+  },
+  "logging": {
+    "log_file": "pipeline.log"
+  }
+}
